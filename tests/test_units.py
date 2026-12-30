@@ -3,6 +3,7 @@ backups, agent lookup and JSON parsing."""
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -360,9 +361,33 @@ def test_parse_json_response_none() -> None:
     assert parse_json_response("no json here") is None
 
 
-def test_reviewer_settings_scope_writes_to_scratch(state: Path) -> None:
-    allow = __import__("json").loads(reviewer_settings("abc"))["permissions"]["allow"]
-    assert allow == ["command(regex:.*)", f"write_file({paths.SCRATCH_DIR / 'abc'}/)"]
+def test_reviewer_settings_scope_writes_to_scratch(state: Path, tmp_path: Path) -> None:
+    scratch = paths.SCRATCH_DIR / "abc"
+    allow = ["command(regex:.*)",
+             *dict.fromkeys([f"write_file({scratch}/)", f"write_file({scratch.resolve()}/)"])]
+    project = str(tmp_path.resolve())
+    limited = {"permissions": {"allow": allow, "deny": [f"write_file({project}/)"]},
+               "allowNonWorkspaceAccess": False}
+    assert json.loads(reviewer_settings("abc", project, "1.5.2")) == {
+        "permissions": {"allow": allow}}
+    assert json.loads(reviewer_settings("abc", project + "/", "1.6.6")) == limited
+
+
+@pytest.mark.parametrize("version", ["1.6-rc1", "v1.6.6", "agy 1.7.0", "2.0", "10.0.1", "", "?"])
+def test_reviewer_settings_limit_writes_unless_agy_is_known_to_be_older(
+        state: Path, tmp_path: Path, version: str) -> None:
+    assert "deny" in json.loads(reviewer_settings("abc", str(tmp_path), version))["permissions"]
+
+
+def test_reviewer_settings_deny_a_symlinked_project_both_ways(state: Path,
+                                                              tmp_path: Path) -> None:
+    (tmp_path / "real").mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "real")
+    deny = json.loads(reviewer_settings("abc", str(tmp_path / "link"), "2.0"))
+    assert deny["permissions"]["deny"] == [
+        f"write_file({tmp_path / 'link'}/)", f"write_file({(tmp_path / 'real').resolve()}/)"]
+    root = json.loads(reviewer_settings("abc", "/", "2.0"))
+    assert root["permissions"]["deny"] == ["write_file(/)"]
 
 
 def test_every_tool_declares_all_four_hints() -> None:

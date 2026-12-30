@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
 ### Added
 
 - Every tool now declares all four MCP annotation hints (`readOnlyHint`,
@@ -53,6 +55,21 @@ All notable changes are listed here. The format follows
 - `agy_wait` on a turn this bridge didn't run (for example after Claude Code restarted)
   now explains what happened and how to get the answer back.
 
+### Fixed
+
+- AGY 1.6.6 announces `view_file`, `write_to_file` and `replace_file_content` as
+  `read_file`, `write_file` and `edit_file`, so the tool check refused every shipped
+  agent. AGY still accepts the old names in an agent file, and the check now does too.
+  Tested with AGY 1.6.6.
+- On AGY 1.6 the reviewer's file-writing tools were no longer limited to its scratch
+  folder: AGY's `auto` mode approves writes inside the project by itself, and writes
+  elsewhere were allowed too. The bridge now denies the project by name and turns off
+  writes outside the workspace for the session; reads still work, and AGY's file tools
+  can still write in the system temp folders (`/tmp`, `$TMPDIR`). AGY 1.5 is unaffected and keeps the
+  settings it had. A denied write outside the project still ends the turn and shows up
+  as `denied_actions`; a denied write inside the project is refused and the reviewer
+  carries on.
+
 ## [0.1.0] - 2026-11-06
 
 First public release.
@@ -98,5 +115,6 @@ First public release.
 - Transcript logging, off by default (`AGY_BRIDGE_LOG=1`).
 - Tested with AGY 1.5.1 and 1.5.2.
 
-[Unreleased]: https://github.com/kulaone/agy-bridge/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/kulaone/agy-bridge/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/kulaone/agy-bridge/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/kulaone/agy-bridge/releases/tag/v0.1.0

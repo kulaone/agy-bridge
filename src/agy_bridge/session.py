@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import backup, paths, registry, tree
+from . import backup, paths, registry, selfcheck, tree
 
 STREAM_LIMIT = 32 * 1024 * 1024
 DENIED_FOLLOWUP = ("These actions were denied by policy in your last step: {actions}. "
@@ -36,10 +36,35 @@ def scratch_dir(session_id: str) -> Path:
     return paths.SCRATCH_DIR / session_id
 
 
-def reviewer_settings(session_id: str) -> str:
-    """Per-session AGY settings: any command, file-writing tools only in scratch."""
-    scratch = scratch_dir(session_id)
-    return json.dumps({"permissions": {"allow": ["command(regex:.*)", f"write_file({scratch}/)"]}})
+def reviewer_settings(session_id: str, cwd: str, agy_version: str) -> str:
+    """Per-session AGY settings: any command, file-writing tools only in scratch.
+
+    Up to AGY 1.5 the allow rule alone did that. From 1.6, `auto` mode approves file
+    writes inside the workspace by itself and AGY may write outside it, so the project
+    is denied by name and writes outside the workspace are turned off. A deny rule beats
+    an allow rule, and the scratch allow rule still holds with non-workspace access off
+    (checked on 1.6.4 to 1.6.6). AGY 1.5 rejects settings it doesn't know, so it gets
+    neither. A version that can't be read gets the limits: a refused setting is a loud
+    error, a missing limit is a silent one.
+    """
+    scratch = _spellings(scratch_dir(session_id))
+    allow = ["command(regex:.*)", *(f"write_file({p}/)" for p in scratch)]
+    settings: dict[str, Any] = {"permissions": {"allow": allow}}
+    version = _major_minor(agy_version)
+    if version is None or version >= (1, 6):
+        settings["permissions"]["deny"] = [f"write_file({p}/)" for p in _spellings(cwd)]
+        settings["allowNonWorkspaceAccess"] = False
+    return json.dumps(settings)
+
+
+def _spellings(path: str | Path) -> list[str]:
+    """A folder as given and with symlinks resolved, without a trailing slash."""
+    return list(dict.fromkeys([str(path).rstrip("/"), str(Path(path).resolve()).rstrip("/")]))
+
+
+def _major_minor(version: str) -> tuple[int, int] | None:
+    found = re.search(r"(\d+)\.(\d+)", version)
+    return (int(found[1]), int(found[2])) if found else None
 
 
 def _step_label(step: dict[str, Any], cwd: str) -> str:
@@ -125,6 +150,8 @@ class Session:
 
     async def start_process(self, model: str | None, effort: str | None) -> None:
         rec = self.record
+        # Before the claim: nothing below it may fail and leave the session claimed.
+        version = await selfcheck.agy_version()
         registry.claim(self.id, os.getpid())  # raises SessionInUse if another bridge has it
         scratch_dir(self.id).mkdir(parents=True, exist_ok=True)
         self.denied_seen = []  # AGY's list starts afresh with each process
@@ -132,7 +159,7 @@ class Session:
                 "--input-format", "stream-json", "--output-format", "stream-json",
                 "--agent", rec["agent"],
                 "--json-schema", json.dumps(rec["schema"]),
-                "--settings", reviewer_settings(self.id),
+                "--settings", reviewer_settings(self.id, rec["cwd"], version),
                 "--disable-slash-commands"]
         if rec.get("conversation_id"):
             args += ["--conversation", rec["conversation_id"]]

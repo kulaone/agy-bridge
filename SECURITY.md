@@ -14,7 +14,7 @@ trade-off and limits the damage as follows:
 
 | Risk | What agy-bridge does |
 |---|---|
-| AGY edits the project with its file tools | Those tools are allowed only in the session's scratch folder. Any other write is denied and reported. |
+| AGY edits the project with its file tools | Those tools are allowed only in the session's scratch folder. Any other write is denied; on AGY 1.6 the bridge denies the project by name and turns off writes outside the workspace for the session. One gap is AGY's own: from 1.6 its file tools can still write in the system temp folders (`/tmp`, `$TMPDIR`). |
 | AGY edits the project through a shell command, or a test writes files | The agent's rules forbid it. The bridge snapshots the project before and after each turn and reports every change to Claude, which tells you. |
 | Uncommitted work is lost, e.g. by `git reset --hard` or `git clean` | Before each turn the bridge backs up tracked changes as a patch, plus copies of untracked and newly added files. When a turn changes the project, its result carries a restore recipe. |
 | AGY approves its own risky action | agy-bridge never passes `--dangerously-skip-permissions`. Anything the session's settings don't allow is denied. |

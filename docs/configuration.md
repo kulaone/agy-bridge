@@ -77,7 +77,9 @@ Each AGY process is started with settings for that session only. Your own AGY se
 are not changed, so interactive AGY use is unaffected. The settings allow:
 
 - **Shell commands**: any. A reviewer needs to run tests, linters and builds.
-- **File-writing tools**: only inside the session's scratch folder.
+- **File-writing tools**: only inside the session's scratch folder. One exception is AGY's
+  own: from 1.6 its file tools can also write in the system temp folders (`/tmp`,
+  `$TMPDIR`), whatever the settings say.
 
 Anything outside these rules that AGY would normally ask you to approve is denied, since
 nobody is there to approve it. AGY reports what was denied, and agy-bridge asks it once
